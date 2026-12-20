@@ -581,7 +581,7 @@ function switchKhatma(code){
  migrateLegacyKhatma();
  const e=khatmaEntry(code);if(!e)return;
  const cur=localStorage.getItem('sharedCode');
- if(cur&&cur!==code)storeSharedCache(cur,khatmaState());
+ if(cur&&cur!==code&&kMode()==='shared')storeSharedCache(cur,khatmaState());
  localStorage.setItem('sharedCode',code);
  if(e.myName)localStorage.setItem('sharedName',e.myName);
  localStorage.setItem('sharedDedication',normDed(e.dedication));
@@ -595,11 +595,11 @@ function switchKhatma(code){
 function kMode(){return localStorage.getItem('khatmaMode')==='shared'&&localStorage.getItem('sharedCode')?'shared':'local'}
 function khatmaState(){
  try{const key=kMode()==='shared'?cacheKeyFor(localStorage.getItem('sharedCode')||''):KKEY;
-  return kNorm(JSON.parse(localStorage.getItem(key)||localStorage.getItem('khatmaSharedCache')||'null'))}catch(e){return kNorm(null)}
+  return kNorm(JSON.parse(localStorage.getItem(key)||'null'))}catch(e){return kNorm(null)}
 }
 function kSave(a){
  a=kNorm(a);
- if(kMode()==='shared'){storeSharedCache(localStorage.getItem('sharedCode')||'',a);syncQueuePush(a)}
+ if(kMode()==='shared'){const code=localStorage.getItem('sharedCode')||'';storeSharedCache(code,a);localStorage.setItem('syncDirty:'+code,'1');syncQueuePush(a)}
  else localStorage.setItem(KKEY,JSON.stringify(a));
 }
 const kEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -663,11 +663,11 @@ async function kReserve(i){
 }
 function kDur(ms){const m=Math.max(1,Math.round(ms/60000));if(m<60)return ar(m)+' دقيقة';const h=Math.floor(m/60),r=m%60;return ar(h)+' ساعة'+(r?' و'+ar(r)+' دقيقة':'')}
 function kComplete(i){const a=khatmaState();if((a[i].prog||0)<100)return;a[i].st='done';a[i].prog=100;a[i].doneAt=Date.now();kSave(a);kClose();renderKhatma();if(kMode()==='shared')syncPushNow()}
-function kCancel(i){const a=khatmaState();a[i]={st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:0,doneAt:0};kSave(a);kClose();renderKhatma();if(kMode()==='shared')syncPushNow()}
+function kCancel(i){const a=khatmaState();a[i]={st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:Date.now(),doneAt:0};kSave(a);kClose();renderKhatma();if(kMode()==='shared')syncPushNow()}
 function kUndo(i){const a=khatmaState();a[i].st='reserved';a[i].doneAt=0;kSave(a);kClose();renderKhatma();if(kMode()==='shared')syncPushNow()}
 function kNew(){
  kModal(`<h3>بدء ختمة جديدة؟</h3><p class="ksub">ستُصفَّر الأجزاء الثلاثون لختمة جديدة</p>
-  <button class="kbtn" onclick="kSave(Array.from({length:30},()=>({st:'free',name:''})));kClose();renderKhatma()">نعم، ختمة جديدة</button>
+  <button class="kbtn" onclick="kSave(Array.from({length:30},()=>({st:'free',name:'',lastAt:Date.now()})));kClose();renderKhatma();if(kMode()==='shared')syncPushNow()">نعم، ختمة جديدة</button>
   <button class="kbtn ghost" onclick="kClose()">إلغاء</button>`);
 }
 function kShareText(){
@@ -684,7 +684,7 @@ function kShareText(){
  else t+='\nتقبل الله، اكتملت الختمة. اللهم اجعل ثوابها '+currentDed()+' واغفر له وارحمه.';
  return t;
 }
-$('kshare').onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent(kShareText()),'_blank')};
+$('kshare').onclick=async()=>{const w=window.open('about:blank','_blank');if(kMode()==='shared')await ensureKhatmaUploaded();const url='https://wa.me/?text='+encodeURIComponent(kShareText());if(w)w.location.href=url;else location.href=url};
 $('kback').onclick=()=>go('landing');
 
 
@@ -1079,7 +1079,7 @@ async function adminFree(i){
   if(!remoteKey||remoteKey!==key){kToast('مفتاح المنشئ غير مطابق، لا يمكن التحرير');return}
   const remote=parseDoc(doc);
   if(remote[i].st==='done'){kClose();kToast('الجزء المكتمل لا يُحذف');return}
-  remote[i]={st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:0,doneAt:0};
+  remote[i]={st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:Date.now(),doneAt:0};
   const parts={};parts['p'+(i+1)]=partFields(remote[i]);
   await fbReq('PATCH',code,{fields:{parts:{mapValue:{fields:parts}}}},['parts.p'+(i+1)]);
   storeSharedCache(code,remote);syncBase=remote;
@@ -1150,33 +1150,71 @@ function kSetMode(m){
  if(m==='local'){localStorage.setItem('khatmaMode','local');renderKhatma();kToast('رجعت لختمتك المحلية، وبيانات الختمة المشتركة محفوظة')}
  else openSync();
 }
-function syncMerge(remote){
- const local=khatmaState();
+function syncMerge(remote,local,preferLocal){
+ local=local||khatmaState();
  return remote.map((r,i)=>{
   const l=local[i];
-  /* لا نرجع بتقدم قراءة محلي أحدث لنفس الحجز */
-  if(r.st==='reserved'&&l.st==='reserved'&&r.name===l.name&&(l.prog||0)>(r.prog||0))
-   return {...r,prog:l.prog,pos:l.pos,startedAt:l.startedAt||r.startedAt,lastAt:Math.max(l.lastAt||0,r.lastAt||0)};
+  if(JSON.stringify(r)===JSON.stringify(l))return r;
+  if(!preferLocal){
+   /* لا نرجع بتقدم قراءة محلي أحدث لنفس الحجز */
+   if(r.st==='reserved'&&l.st==='reserved'&&r.name===l.name&&(l.prog||0)>(r.prog||0))
+    return {...r,prog:l.prog,pos:l.pos,startedAt:l.startedAt||r.startedAt,lastAt:Math.max(l.lastAt||0,r.lastAt||0)};
+   return r;
+  }
+  /* دمج بيانات محلية لم تصل الخادم بعد (عند المنشئ) دون فقدان أي حجز/إكمال:
+     المكتمل يغلب، والمحجوز يغلب المتاح إلا إذا كان التحرير أحدث منه (lastAt). */
+  if(r.st==='done'&&l.st==='done')return (l.doneAt&&(!r.doneAt||l.doneAt<r.doneAt))?l:r;
+  if(l.st==='done')return l;
+  if(r.st==='done')return r;
+  if(r.st==='reserved'&&l.st==='reserved'){
+   if(r.name===l.name)return (l.prog||0)>(r.prog||0)?{...r,prog:l.prog,pos:l.pos,startedAt:l.startedAt||r.startedAt,lastAt:Math.max(l.lastAt||0,r.lastAt||0)}:r;
+   return (l.lastAt||0)>(r.lastAt||0)?l:r;
+  }
+  if(l.st==='reserved'&&r.st==='free')return (r.lastAt||0)>(l.lastAt||0)?r:l;
+  if(r.st==='reserved'&&l.st==='free')return (l.lastAt||0)>(r.lastAt||0)?l:r;
   return r;
  });
 }
+function kHasData(a){return a.some(x=>x.st!=='free')}
 async function syncFetch(manual){
  if(kMode()!=='shared')return false;
  const code=localStorage.getItem('sharedCode');
  try{
+  const before=khatmaState();
   const doc=await fbReq('GET',code);
-  if(!doc){syncOnline=false;renderKMode();if(manual)kToast('لم نجد ختمة بهذا الرمز');return false}
   if(localStorage.getItem('sharedCode')!==code)return false;
+  if(!doc){
+   /* مستند الختمة غير موجود على الخادم لكن بياناتها عند المنشئ محلياً:
+      نعيد إنشاء المستند بنفس الرمز والبيانات حتى يراها المشاركون، دون مسح شيء. */
+   if(kHasData(before)||creatorKeyOf(code)){
+    const entry=khatmaEntry(code)||{};
+    await fbReq('PATCH',code,{fields:docFields(before,creatorKeyOf(code),
+     entry.dedication||localStorage.getItem('sharedDedication')||DEFAULT_DED,
+     entry.creatorName||localStorage.getItem('sharedName')||'')});
+    syncBase=before;syncOnline=true;
+    localStorage.removeItem('syncDirty:'+code);
+    localStorage.setItem('syncMergeChecked:'+code,'1');
+    if(view==='khatma')renderKhatma();else renderKMode();
+    return true;
+   }
+   syncOnline=false;renderKMode();if(manual)kToast('لم نجد ختمة بهذا الرمز');return false;
+  }
   const remote=parseDoc(doc);
   const meta=parseDocMeta(doc);
   registerKhatma(code,{dedication:meta.dedication,creatorName:meta.creatorName,
    myName:localStorage.getItem('sharedName')||''});
   localStorage.setItem('sharedDedication',meta.dedication);
-  const before=khatmaState();
-  const merged=syncMerge(remote);
+  /* أول فتح بعد تحديث 3.3 عند المنشئ، أو أي تغيير محلي لم يُرفع بعد:
+     ندمج البيانات المحلية مع الخادم ونرفع الفرق، فلا تبقى الحجوزات عند المنشئ وحده. */
+  const preferLocal=localStorage.getItem('syncDirty:'+code)==='1'
+   ||(!!creatorKeyOf(code)&&localStorage.getItem('syncMergeChecked:'+code)!=='1');
+  const merged=syncMerge(remote,before,preferLocal);
   syncBase=remote;
   storeSharedCache(code,merged);
-  const wasOnline=syncOnline;syncOnline=true;
+  syncOnline=true;
+  if(JSON.stringify(merged)!==JSON.stringify(remote))await syncPushNow();
+  else localStorage.removeItem('syncDirty:'+code);
+  if(creatorKeyOf(code))localStorage.setItem('syncMergeChecked:'+code,'1');
   /* تنبيه عند إكمال جديد من غيرك */
   merged.forEach((x,i)=>{
    if(x.st==='done'&&before[i].st!=='done'&&x.name!==(localStorage.getItem('sharedName')||'')){
@@ -1200,23 +1238,45 @@ function syncQueuePush(a){
  syncPushTimer=setTimeout(()=>syncPushNow(),wait);
 }
 async function syncPushNow(){
- if(kMode()!=='shared'||syncBusy)return;
+ if(kMode()!=='shared')return false;
+ if(syncBusy){await new Promise(r=>setTimeout(r,700));return syncPushNow()}
  clearTimeout(syncPushTimer);syncPushSince=0;
  const code=localStorage.getItem('sharedCode');
  const a=khatmaState();
  const base=syncBase||kNorm(null);
  const changed=[];
  a.forEach((x,i)=>{if(JSON.stringify(x)!==JSON.stringify(base[i]))changed.push(i)});
- if(!changed.length)return;
+ if(!changed.length){localStorage.removeItem('syncDirty:'+code);return true}
  syncBusy=true;
  try{
   const parts={};changed.forEach(i=>parts['p'+(i+1)]=partFields(a[i]));
-  await fbReq('PATCH',code,{fields:{parts:{mapValue:{fields:parts}}}},changed.map(i=>'parts.p'+(i+1)));
+  const res=await fbReq('PATCH',code,{fields:{parts:{mapValue:{fields:parts}}}},changed.map(i=>'parts.p'+(i+1)));
+  if(!res){ /* المستند غائب: أنشئه كاملاً بنفس الرمز والبيانات */
+   const entry=khatmaEntry(code)||{};
+   await fbReq('PATCH',code,{fields:docFields(a,creatorKeyOf(code),
+    entry.dedication||localStorage.getItem('sharedDedication')||DEFAULT_DED,
+    entry.creatorName||localStorage.getItem('sharedName')||'')});
+  }
   syncBase=a;syncOnline=true;renderKMode();
+  localStorage.removeItem('syncDirty:'+code);
+  return true;
  }catch(e){
   syncOnline=false;renderKMode();
   syncPushTimer=setTimeout(()=>syncPushNow(),6000);
+  return false;
  }finally{syncBusy=false}
+}
+async function ensureKhatmaUploaded(){
+ if(kMode()!=='shared')return false;
+ const ok=await syncFetch(true);
+ const pushed=await syncPushNow();
+ return !!(ok||pushed)&&syncOnline!==false;
+}
+async function shareKhatmaWhatsApp(code){
+ const w=window.open('about:blank','_blank');
+ if(kMode()==='shared'&&code===localStorage.getItem('sharedCode'))await ensureKhatmaUploaded();
+ const url='https://wa.me/?text='+encodeURIComponent(inviteText(code));
+ if(w)w.location.href=url;else location.href=url;
 }
 setInterval(()=>{
  if(kMode()==='shared'&&(((view==='khatma'||view==='juz')&&!document.hidden)||notifEnabled()))syncFetch(false);
@@ -1241,8 +1301,10 @@ function inviteText(code){
  +'افتح الرابط واكتب اسمك فقط، واحجز جزءاً متاحاً:\n'+pwaInviteLink(code)+'\n\n'
  +'تقبل الله من الجميع.';
 }
-function copyKhatmaLink(b){
- const code=localStorage.getItem('sharedCode')||'';const link=pwaInviteLink(code);
+async function copyKhatmaLink(b){
+ const code=localStorage.getItem('sharedCode')||'';
+ if(kMode()==='shared')await ensureKhatmaUploaded();
+ const link=pwaInviteLink(code);
  const done=()=>{if(b)b.textContent='نُسخ الرابط ✓';kToast('نُسخ رابط الختمة، الصقه لأهلك')};
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(done).catch(()=>done());
  else done();
@@ -1253,7 +1315,7 @@ function showKhatmaCreated(code,dedication){
   <p class="ksub" style="line-height:1.9">ختمة صدقة جارية ${kEsc(dedication)}<br>هذا رابط مشاركة الختمة، أرسله لمن تريد ومن يفتحه يدخل مباشرة ويكتب اسمه فقط:</p>
   <input id="khatmaLink" class="ltr" readonly value="${kEsc(link)}" onclick="this.select()" style="letter-spacing:0;text-transform:none;font-weight:600;font-size:14px;text-align:left">
   <button class="kbtn" onclick="copyKhatmaLink(this)">نسخ الرابط</button>
-  <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة بالواتساب 🌿</button>
+  <button class="kbtn" style="font-size:19px;padding:18px" onclick="shareKhatmaWhatsApp('${kEsc(code)}')">مشاركة بالواتساب 🌿</button>
   <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
 }
 async function createShared(){
@@ -1267,10 +1329,12 @@ async function createShared(){
   let code='',exists=true;
   for(let t=0;t<5&&exists;t++){code=genCode();exists=!!(await fbReq('GET',code))}
   if(exists)throw new Error('code');
-  const empty=kNorm(null);
+  /* إن كانت عند المستخدم ختمة محلية فيها حجوزات/إكمال، تنتقل كما هي
+     إلى الختمة المشتركة الجديدة حتى تظهر للمشاركين، ولا تبقى عنده وحده. */
+  const empty=kMode()==='local'?khatmaState():kNorm(null);
   const ckey='CK-'+Math.random().toString(36).slice(2,10).toUpperCase()+Date.now().toString(36).toUpperCase();
   const prevCode=localStorage.getItem('sharedCode');
-  if(prevCode&&prevCode!==code)storeSharedCache(prevCode,khatmaState());
+  if(prevCode&&prevCode!==code&&kMode()==='shared')storeSharedCache(prevCode,khatmaState());
   await fbReq('PATCH',code,{fields:docFields(empty,ckey,dedication,name)});
   localStorage.setItem('creatorKey:'+code,ckey);
   registerKhatma(code,{dedication,creatorName:name,myName:name,creator:true});
@@ -1278,6 +1342,8 @@ async function createShared(){
   localStorage.setItem('sharedDedication',dedication);
   localStorage.setItem('khatmaMode','shared');
   storeSharedCache(code,empty);
+  localStorage.removeItem('syncDirty:'+code);
+  localStorage.setItem('syncMergeChecked:'+code,'1');
   syncBase=empty;syncOnline=true;
   renderKhatma();showKhatmaCreated(code,dedication);
  }catch(e){
@@ -1297,12 +1363,14 @@ async function joinShared(){
   const remote=parseDoc(doc);
   const meta=parseDocMeta(doc);
   const prevCode=localStorage.getItem('sharedCode');
-  if(prevCode&&prevCode!==code)storeSharedCache(prevCode,khatmaState());
+  if(prevCode&&prevCode!==code&&kMode()==='shared')storeSharedCache(prevCode,khatmaState());
   registerKhatma(code,{dedication:meta.dedication,creatorName:meta.creatorName,myName:name});
   localStorage.setItem('sharedCode',code);localStorage.setItem('sharedName',name);
   localStorage.setItem('sharedDedication',meta.dedication);
   localStorage.setItem('khatmaMode','shared');
   storeSharedCache(code,remote);
+  localStorage.removeItem('syncDirty:'+code);
+  localStorage.setItem('syncMergeChecked:'+code,'1');
   syncBase=remote;syncOnline=true;
   kClose();renderKhatma();
   kToast('دخلت الختمة صدقة جارية '+currentDed()+'، احجز جزءاً متاحاً وابدأ القراءة');
@@ -1313,8 +1381,11 @@ async function joinShared(){
 }
 function createFormHtml(){
  const name=localStorage.getItem('sharedName')||'';
+ const carryNote=(kMode()==='local'&&kHasData(khatmaState()))
+  ?'<p class="ksub" style="line-height:1.9">حجوزات ختمتك المحلية الحالية ستنتقل كما هي إلى الختمة المشتركة، فتظهر للمشاركين ولا تبقى عندك وحدك.</p>':'';
  return `<h3>إنشاء ختمة جديدة 🌿</h3>
   <p class="ksub" style="line-height:1.9">أنشئ ختمة خاصة بك صدقة جارية عن روح من تريد، وشارك رابطها مع من تريد. تصير أنت منشئها ولك لوحة تحكمها بجهازك فقط.</p>
+  ${carryNote}
   <input id="syncName" placeholder="اسمك" autocomplete="off" value="${kEsc(name)}">
   <input id="syncDed" placeholder="اسم من تهدي الختمة لروحه، مثال: المرحوم فلان" autocomplete="off">
   <button class="kbtn" id="syncCreateBtn" onclick="createShared()">إنشاء ختمة جديدة</button>`;
@@ -1331,12 +1402,13 @@ function openSync(){
  const listHtml=list.length?('<p class="ksub" style="margin-top:16px;line-height:1.9"><b>ختماتي:</b> اضغط أي ختمة للتبديل بينها.</p>'
   +list.map(e=>`<button class="kbtn ${e.code===active?'':'ghost'}" style="margin-top:8px" onclick="switchKhatma('${kEsc(e.code)}')">${e.creator?'👑 ':''}ختمة ${kEsc(normDed(e.dedication))}${e.code===active?' ✓ الحالية':''}</button>`).join('')):'';
  if(kMode()==='shared'){
+  ensureKhatmaUploaded();
   const code=localStorage.getItem('sharedCode'),name=localStorage.getItem('sharedName')||'';
   kModal(`<h3>الختمة المشتركة 🌿</h3>
    <p class="ksub" style="line-height:1.9">ختمة صدقة جارية ${kEsc(currentDed())}${isCreator()?' 👑 أنت منشئها ولك لوحة تحكمها':''}<br>أنت داخل باسم: ${kEsc(name)}<br>شارك الختمة مع من تريد: من يفتح الرابط يدخل مباشرة ويكتب اسمه فقط.</p>
    <input id="khatmaLink" class="ltr" readonly value="${kEsc(pwaInviteLink(code))}" onclick="this.select()" style="letter-spacing:0;text-transform:none;font-weight:600;font-size:14px;text-align:left">
    <button class="kbtn" onclick="copyKhatmaLink(this)">نسخ الرابط</button>
-   <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة بالواتساب 🌿</button>
+   <button class="kbtn" style="font-size:19px;padding:18px" onclick="shareKhatmaWhatsApp('${kEsc(code)}')">مشاركة بالواتساب 🌿</button>
    ${listHtml}
    <button class="kbtn" style="margin-top:14px" onclick="openCreateKhatma()">إنشاء ختمة جديدة 🌿</button>
    <button class="kbtn ghost" onclick="syncFetch(true);kClose()">تحديث الآن</button>
@@ -1500,7 +1572,7 @@ if('serviceWorker' in navigator){
    بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
 (function(){
  const IS_APK=false;
- const APP_VERSION_CODE=23, APP_VERSION_NAME='3.2';
+ const APP_VERSION_CODE=24, APP_VERSION_NAME='3.3';
  const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
  const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
  function overlay(html){
@@ -1519,6 +1591,7 @@ if('serviceWorker' in navigator){
   const o=overlay('<h2 style="margin:0 0 6px;font-size:24px">ما الجديد 🌿</h2>'
    +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
    +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
+   +'<li>إصلاح ظهور بيانات الختمة عند المشاركين</li>'
    +'<li>إصلاح تشغيل قصائد الأب</li>'
    +'<li>ختمة خاصة لكل مستخدم يرسلها لمن يريد</li>'
    +'<li>رابط مشاركة الختمة يظهر مباشرة عند إنشائها</li>'

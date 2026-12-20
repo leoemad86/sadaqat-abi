@@ -1,7 +1,7 @@
 {
-  "minVersionCode": 23,
-  "latestVersionCode": 23,
-  "latestVersion": "3.2",
-  "message": "صدرت النسخة الرسمية 3.2 من تطبيق «صدقة أبي» مع إصلاح تشغيل قصائد الأب. حدّث الآن للاستمرار، وختمتك وبياناتك تبقى كما هي دون أي تغيير.",
+  "minVersionCode": 24,
+  "latestVersionCode": 24,
+  "latestVersion": "3.3",
+  "message": "صدرت النسخة الرسمية 3.3 من تطبيق «صدقة أبي» مع إصلاح ظهور بيانات الختمة عند المشاركين. حدّث الآن للاستمرار، وختمتك وبياناتك تبقى كما هي دون أي تغيير.",
   "downloadUrl": "https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk"
 }
