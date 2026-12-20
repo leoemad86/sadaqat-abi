@@ -263,6 +263,8 @@ body.dark .kstatus button{color:var(--gold2)}
 #ktoast{position:fixed;top:calc(14px + var(--sat));right:14px;left:14px;z-index:90;background:linear-gradient(135deg,var(--em2),var(--em));color:#fff;border:1px solid var(--gold);border-radius:18px;padding:15px 18px;font-size:15px;font-weight:700;text-align:center;box-shadow:0 14px 34px rgba(0,0,0,.35);display:none;line-height:1.8}
 .ksheet input{width:100%;box-sizing:border-box;margin-top:10px;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;text-align:center}
 .ksheet input.ltr{direction:ltr;letter-spacing:2px;font-weight:800;text-transform:uppercase}
+.joinlink input{width:100%;box-sizing:border-box;margin-top:10px;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px;text-align:center;font-family:inherit}
+.joinlink input.ltr{direction:ltr;text-align:left;font-weight:600}
 .kcode{font-size:22px;font-weight:800;letter-spacing:2px;color:var(--em2);text-align:center;direction:ltr}
 body.dark .kcode{color:var(--gold2)}
 
@@ -357,6 +359,12 @@ body.dark .zahra-stage{color:var(--gold2)}
   </div>
   <div class="kmodebar" id="kmodebar"></div><div class="kstatus" id="kstatus"></div>
   <div id="myKhatmasBox"></div>
+  <div class="acard joinlink" style="margin-top:12px"><h3>الانضمام لختمة برابط 🔗</h3>
+   <p>وصلك رابط ختمة من الأهل؟ الصقه هنا، أو الصق رمزها فقط، واكتب اسمك، فتدخل الختمة وترى حجوزاتها.</p>
+   <input id="joinLinkInput" class="ltr" placeholder="الصق رابط الختمة أو رمزها KH-XXXXXX" autocomplete="off">
+   <input id="joinLinkName" placeholder="اسمك" autocomplete="off">
+   <button class="kbtn" id="joinLinkBtn" onclick="joinByLink()">الانضمام للختمة</button>
+  </div>
   <div class="klegend">
    <span><i style="background:linear-gradient(135deg,var(--gold2),var(--gold))"></i>مكتمل</span>
    <span><i style="background:rgba(193,154,61,.35);border:1px solid var(--gold)"></i>محجوز</span>
@@ -605,12 +613,21 @@ function kSave(a){
 const kEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function openKhatma(){
  view='khatma';showOnly('khatma');setNav('khatma');
+ migrateLegacyKhatma();
+ /* تطبيق الأندرويد يفتح من أيقونته دون رابط دعوة: إن كانت الختمة المحلية فارغة
+    وعند المستخدم ختمة مشتركة دخلها أو أنشأها قبلاً، ندخله إياها مباشرة
+    حتى يرى حجوزاتها بدل ختمة محلية فارغة. */
+ if(kMode()!=='shared'&&!kHasData(khatmaState())){
+  const list=myKhatmas();
+  if(list.length){switchKhatma(list[list.length-1].code);window.scrollTo(0,0);return}
+ }
  renderKhatma();window.scrollTo(0,0);
  if(kMode()==='shared')syncFetch(true);
 }
 function renderKhatma(){
  renderKMode();renderNotifBox();renderAdmin();renderMyKhatmas();
  const dedEl=$('kded');if(dedEl)dedEl.textContent='صدقة جارية '+currentDed();
+ const jn=$('joinLinkName');if(jn&&!jn.value)jn.value=localStorage.getItem('sharedName')||'';
  const a=khatmaState(), done=a.filter(x=>x.st==='done').length;
  $('kbar').style.width=(done/30*100)+'%';
  $('kptext').textContent='اكتمل '+ar(done)+' من ٣٠ جزءاً';
@@ -1124,7 +1141,11 @@ function parseDoc(doc){
 async function fbReq(method,code,body,masks){
  let url=fbUrl(code);
  if(masks&&masks.length)url+='&'+masks.map(m=>'updateMask.fieldPaths='+encodeURIComponent(m)).join('&');
- const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+ const t=ctl?setTimeout(()=>ctl.abort(),12000):null;
+ let r;
+ try{r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined})}
+ finally{if(t)clearTimeout(t)}
  if(r.status===404)return null;
  if(!r.ok)throw new Error('HTTP '+r.status);
  return r.json();
@@ -1139,10 +1160,10 @@ function renderKMode(){
  const shared=kMode()==='shared';
  bar.innerHTML='<button class="'+(shared?'':'on')+'" onclick="kSetMode(\'local\')">ختمتي المحلية</button>'
   +'<button class="'+(shared?'on':'')+'" onclick="openSync()">ختمة مشتركة 🌿</button>';
- if(!shared){st.innerHTML='ختمة على هاتفك فقط. للتقاسم مع الأهل اضغط «ختمة مشتركة».';return}
+ if(!shared){const has=myKhatmas().length;st.innerHTML='أنت تعرض <b>ختمتك المحلية</b> على هاتفك فقط، وحجوزات الختمة المشتركة لا تظهر هنا. '+(has?'اضغط ختمتك من «ختماتي» بالأسفل، أو الصق رابطها بحقل «الانضمام لختمة برابط».':'للانضمام لختمة الأهل الصق رابطها بحقل «الانضمام لختمة برابط» بالأسفل.');return}
  const code=localStorage.getItem('sharedCode'),name=localStorage.getItem('sharedName')||'';
  const dot='<span class="dot'+(syncOnline===false?' off':'')+'"></span>';
- const conn=syncOnline===null?'جارٍ الاتصال...':syncOnline?'متصل، تتزامن الختمة عند الكل':'غير متصل، ستتزامن عند عودة النت';
+ const conn=syncOnline===null?'جارٍ الاتصال بالخادم لجلب الحجوزات...':syncOnline?'متصل، تتزامن الختمة عند الكل':'⚠️ تعذر الاتصال بالخادم، المعروض آخر نسخة محفوظة بجهازك وقد لا تكون الأحدث، تأكد من النت واضغط «تحديث الآن»';
  st.innerHTML=dot+'<b>ختمة مشتركة</b> صدقة جارية '+kEsc(currentDed())+(isCreator()?' 👑 أنت المنشئ':'')+(name?' · أنت: '+kEsc(name):'')+'<br>'+conn
   +' · <button onclick="syncFetch(true)">تحديث الآن</button> · <button onclick="openSync()">مشاركة الختمة</button>';
 }
@@ -1351,15 +1372,30 @@ async function createShared(){
   kToast('تعذر إنشاء الختمة، تأكد من النت وحاول مرة ثانية');
  }
 }
-async function joinShared(){
- const code=($('joinCode').value||'').trim().toUpperCase();
- const name=($('joinName').value||'').trim();
- if(!code){$('joinCode').focus();return}
- if(!name){$('joinName').focus();$('joinName').placeholder='اكتب اسمك أولاً';return}
- const btn=$('syncJoinBtn');btn.disabled=true;btn.textContent='جارٍ الدخول...';
+function parseKhatmaCodeInput(v){
+ v=String(v||'').trim();
+ const m=v.match(/[?&]khatma=([A-Za-z0-9-]{6,32})/)||v.match(/\b(KH-[A-Za-z0-9]{4,})\b/i);
+ if(m)return m[1].toUpperCase();
+ return v.toUpperCase();
+}
+async function joinByLink(){
+ const inp=$('joinLinkInput'),nm=$('joinLinkName');
+ const code=parseKhatmaCodeInput(inp?inp.value:'');
+ const name=((nm&&nm.value)||localStorage.getItem('sharedName')||'').trim();
+ if(!code||!/^[A-Z0-9-]{6,32}$/.test(code)){if(inp){inp.focus();inp.placeholder='الصق رابط الختمة أو رمزها أولاً'}kToast('الصق رابط الختمة أو رمزها أولاً');return}
+ if(!name){if(nm){nm.focus();nm.placeholder='اكتب اسمك أولاً'}return}
+ await joinShared(code,name,$('joinLinkBtn'));
+}
+async function joinShared(codeArg,nameArg,btnArg){
+ const code=parseKhatmaCodeInput(codeArg!==undefined?codeArg:($('joinCode')?$('joinCode').value:''));
+ const name=(nameArg!==undefined?nameArg:($('joinName')?$('joinName').value:'')).trim();
+ if(!code){if($('joinCode'))$('joinCode').focus();return}
+ if(!name){if($('joinName')){$('joinName').focus();$('joinName').placeholder='اكتب اسمك أولاً'}return}
+ const btn=btnArg||$('syncJoinBtn');const btnLabel=btn?btn.textContent:'';
+ if(btn){btn.disabled=true;btn.textContent='جارٍ الدخول...'}
  try{
   const doc=await fbReq('GET',code);
-  if(!doc){btn.disabled=false;btn.textContent='الانضمام للختمة';kToast('لم نجد ختمة بهذا الرمز، تأكد من الرمز');return}
+  if(!doc){if(btn){btn.disabled=false;btn.textContent=btnLabel||'الانضمام للختمة'}kToast('لم نجد ختمة بهذا الرابط أو الرمز، تأكد منه');return}
   const remote=parseDoc(doc);
   const meta=parseDocMeta(doc);
   const prevCode=localStorage.getItem('sharedCode');
@@ -1375,8 +1411,8 @@ async function joinShared(){
   kClose();renderKhatma();
   kToast('دخلت الختمة صدقة جارية '+currentDed()+'، احجز جزءاً متاحاً وابدأ القراءة');
  }catch(e){
-  btn.disabled=false;btn.textContent='الانضمام للختمة';
-  kToast('تعذر الاتصال بالخادم، تأكد من النت وحاول مرة ثانية');
+  if(btn){btn.disabled=false;btn.textContent=btnLabel||'الانضمام للختمة'}
+  kToast('تعذر الاتصال بالخادم لجلب حجوزات الختمة، تأكد من النت وحاول مرة ثانية');
  }
 }
 function createFormHtml(){
@@ -1410,6 +1446,10 @@ function openSync(){
    <button class="kbtn" onclick="copyKhatmaLink(this)">نسخ الرابط</button>
    <button class="kbtn" style="font-size:19px;padding:18px" onclick="shareKhatmaWhatsApp('${kEsc(code)}')">مشاركة بالواتساب 🌿</button>
    ${listHtml}
+   <p class="ksub" style="margin-top:16px;line-height:1.9"><b>الانضمام لختمة أخرى برابط 🔗</b><br>الصق رابط ختمة وصلك من الأهل، أو رمزها فقط:</p>
+   <input id="joinCode" class="ltr" style="letter-spacing:0;text-transform:none;text-align:left" placeholder="الصق رابط الختمة أو رمزها KH-XXXXXX" autocomplete="off">
+   <input id="joinName" placeholder="اسمك" autocomplete="off" value="${kEsc(name)}">
+   <button class="kbtn" id="syncJoinBtn" onclick="joinShared()">الانضمام للختمة</button>
    <button class="kbtn" style="margin-top:14px" onclick="openCreateKhatma()">إنشاء ختمة جديدة 🌿</button>
    <button class="kbtn ghost" onclick="syncFetch(true);kClose()">تحديث الآن</button>
    <button class="kbtn ghost" onclick="kSetMode('local');kClose()">الرجوع لختمتي المحلية</button>
@@ -1420,13 +1460,10 @@ function openSync(){
   <p class="ksub" style="line-height:1.9">تقاسموا أجزاء الختمة الثلاثين: من يحجز جزءاً أو يكمله يظهر عند البقية خلال ثوانٍ، مع تنبيه داخل التطبيق عند إكمال أي جزء. أي مستخدم يقدر ينشئ ختمته الخاصة ويرسلها لمن يريد.</p>
   ${listHtml}
   ${createFormHtml()}
-  <p class="ksub" style="margin-top:16px;line-height:1.9">إذا وصلك رابط ختمة من الأهل افتحه مباشرة واكتب اسمك فقط.</p>
-  <button class="kbtn ghost" style="font-size:14px" onclick="document.getElementById('manualJoin').style.display='block';this.style.display='none'">عندي رمز</button>
-  <div id="manualJoin" style="display:none">
-  <input id="joinCode" class="ltr" placeholder="KH-XXXXXX" autocomplete="off">
-  <input id="joinName" placeholder="اسمك" autocomplete="off">
+  <p class="ksub" style="margin-top:16px;line-height:1.9"><b>الانضمام لختمة برابط 🔗</b><br>إذا وصلك رابط ختمة من الأهل الصقه هنا، أو الصق رمزها فقط، واكتب اسمك:</p>
+  <input id="joinCode" class="ltr" style="letter-spacing:0;text-transform:none;text-align:left" placeholder="الصق رابط الختمة أو رمزها KH-XXXXXX" autocomplete="off">
+  <input id="joinName" placeholder="اسمك" autocomplete="off" value="${kEsc(localStorage.getItem('sharedName')||'')}">
   <button class="kbtn" id="syncJoinBtn" onclick="joinShared()">الانضمام للختمة</button>
-  </div>
   <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
 }
 
@@ -1572,7 +1609,7 @@ if('serviceWorker' in navigator){
    بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
 (function(){
  const IS_APK=false;
- const APP_VERSION_CODE=24, APP_VERSION_NAME='3.3';
+ const APP_VERSION_CODE=25, APP_VERSION_NAME='3.4';
  const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
  const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
  function overlay(html){
@@ -1591,6 +1628,7 @@ if('serviceWorker' in navigator){
   const o=overlay('<h2 style="margin:0 0 6px;font-size:24px">ما الجديد 🌿</h2>'
    +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
    +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
+   +'<li>ظهور حجوزات الختمة بتطبيق الأندرويد والانضمام برابط</li>'
    +'<li>إصلاح ظهور بيانات الختمة عند المشاركين</li>'
    +'<li>إصلاح تشغيل قصائد الأب</li>'
    +'<li>ختمة خاصة لكل مستخدم يرسلها لمن يريد</li>'

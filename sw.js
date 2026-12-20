@@ -1,5 +1,5 @@
 /* صدقة أبي — service worker: app shell cache, live network passthrough */
-const CACHE='sadaqat-abi-v12';
+const CACHE='sadaqat-abi-v13';
 const POEM_CACHE='sadaqat-abi-poems';
 const CORE=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{
