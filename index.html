@@ -2,9 +2,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>صدقة أبي</title>
 <script>
-/* رابط نشر نسخة PWA: اتركه فارغاً ليُستعمل عنوان الصفحة الحالي تلقائياً،
-   أو ضع الرابط الرسمي عند النشر مثل: const PWA_BASE_URL='https://example.com/sadaqat-abi/'; */
-const PWA_BASE_URL='';
+/* الرابط الرسمي المنشور لنسخة PWA — يستعمل دائماً في الدعوة والمشاركة */
+const PWA_BASE_URL='https://leoemad86.github.io/sadaqat-abi/';
 </script>
 <meta name="theme-color" content="#0a3d2e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -812,8 +811,8 @@ setInterval(()=>checkReminder(false),60000);
 
 /* ===== Share app ===== */
 function openShareApp(){
- const text='🌿 تطبيق «صدقة أبي»\nقرآن كريم قراءة واستماعاً وختمة تُتقاسم بين الأهل، صدقة جارية عن روح المرحوم عادل محمد سويد.\nرابط التحميل: [يُضاف عند نشر التطبيق]';
- kModal(`<h3>مشاركة التطبيق</h3><p class="ksub">رسالة جاهزة، ورابط التحميل يُملأ عند نشر التطبيق رسمياً</p>
+ const text='🌿 تطبيق «صدقة أبي»\nقرآن كريم قراءة واستماعاً وختمة تُتقاسم بين الأهل، صدقة جارية عن روح المرحوم عادل محمد سويد.\nرابط التطبيق (يعمل على آيفون وأندرويد): '+PWA_BASE_URL;
+ kModal(`<h3>مشاركة التطبيق</h3><p class="ksub">رسالة جاهزة فيها رابط التطبيق الرسمي، يعمل على آيفون وأندرويد</p>
   <textarea id="shareText">${text}</textarea>
   <button class="kbtn" onclick="window.open('https://wa.me/?text='+encodeURIComponent(document.getElementById('shareText').value),'_blank')">إرسال بالواتساب</button>
   <button class="kbtn ghost" onclick="copyShare(this)">نسخ الرسالة</button>
