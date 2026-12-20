@@ -1,7 +1,7 @@
 {
-  "minVersionCode": 26,
-  "latestVersionCode": 26,
-  "latestVersion": "3.5",
-  "message": "صدرت النسخة الرسمية 3.5 من تطبيق «صدقة أبي» مع الدخول التلقائي للختمة من رابط المشاركة. حدّث الآن للاستمرار، وختمتك وبياناتك تبقى كما هي دون أي تغيير.",
+  "minVersionCode": 27,
+  "latestVersionCode": 27,
+  "latestVersion": "3.6",
+  "message": "صدرت النسخة الرسمية 3.6 من تطبيق «صدقة أبي»: الختمة الحالية وحجوزاتها تظهر مباشرة عند فتح التطبيق. حدّث الآن للاستمرار، وختمتك وبياناتك تبقى كما هي دون أي تغيير.",
   "downloadUrl": "https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk"
 }

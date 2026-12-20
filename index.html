@@ -358,13 +358,6 @@ body.dark .zahra-stage{color:var(--gold2)}
    <div class="kptext" id="kptext"></div>
   </div>
   <div class="kmodebar" id="kmodebar"></div><div class="kstatus" id="kstatus"></div>
-  <div id="myKhatmasBox"></div>
-  <div class="acard joinlink" style="margin-top:12px"><h3>الانضمام لختمة برابط 🔗</h3>
-   <p>وصلك رابط ختمة من الأهل؟ الصقه هنا، أو الصق رمزها فقط، واكتب اسمك، فتدخل الختمة وترى حجوزاتها.</p>
-   <input id="joinLinkInput" class="ltr" placeholder="الصق رابط الختمة أو رمزها KH-XXXXXX" autocomplete="off">
-   <input id="joinLinkName" placeholder="اسمك" autocomplete="off">
-   <button class="kbtn" id="joinLinkBtn" onclick="joinByLink()">الانضمام للختمة</button>
-  </div>
   <div class="klegend">
    <span><i style="background:linear-gradient(135deg,var(--gold2),var(--gold))"></i>مكتمل</span>
    <span><i style="background:rgba(193,154,61,.35);border:1px solid var(--gold)"></i>محجوز</span>
@@ -377,6 +370,13 @@ body.dark .zahra-stage{color:var(--gold2)}
   <button class="kbtn ghost" style="margin-top:10px" onclick="openSync()">ختماتي والمشاركة والمزامنة بين الهواتف</button>
   <div id="notifBox"></div>
   <div id="adminBox"></div>
+  <div id="myKhatmasBox"></div>
+  <div class="acard joinlink" style="margin-top:12px"><h3>الانضمام لختمة برابط 🔗</h3>
+   <p>خيار إضافي: إذا وصلك رابط ختمة أخرى من الأهل الصقه هنا، أو الصق رمزها فقط، فتدخلها وترى حجوزاتها. اسمك يُطلب عند حجز جزء فقط.</p>
+   <input id="joinLinkInput" class="ltr" placeholder="الصق رابط الختمة أو رمزها KH-XXXXXX" autocomplete="off">
+   <input id="joinLinkName" placeholder="اسمك (اختياري، يُطلب عند الحجز)" autocomplete="off">
+   <button class="kbtn" id="joinLinkBtn" onclick="joinByLink()">الانضمام للختمة</button>
+  </div>
   <p class="khint">المس أي جزء متاح لحجزه باسم من سيقرأه، ثم اقرأه من داخل التطبيق فيتلوّن تدريجياً بنسبة قراءتك، ولا يُفعَّل زر الإكمال إلا بعد الوصول لنهاية الجزء. ثم شارك الحالة بالواتساب لإعلام البقية.</p>
  </div>
 </div>
@@ -539,6 +539,9 @@ function kNorm(a){
 
 /* ===== ختمات متعددة: أي مستخدم ينشئ ختمته الخاصة ===== */
 const DEFAULT_DED='عن روح المرحوم عادل محمد سويد';
+/* الختمة الحالية لعماد: تظهر مباشرة بحجوزاتها عند فتح التطبيق
+   لمن لم يدخل ختمة مشتركة أخرى من قبل، دون لصق رابط أو رمز. */
+const DEFAULT_KHATMA_CODE='KH-Q43HSP';
 function myKhatmas(){try{const a=JSON.parse(localStorage.getItem('myKhatmas')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
 function saveMyKhatmas(a){localStorage.setItem('myKhatmas',JSON.stringify(a))}
 function normDed(d){d=String(d||'').trim().replace(/\s+/g,' ');if(!d)return DEFAULT_DED;
@@ -585,6 +588,17 @@ function renderMyKhatmas(){
   +a.map(e=>`<button class="kbtn ${e.code===active?'':'ghost'}" style="margin-top:8px" onclick="switchKhatma('${kEsc(e.code)}')">${e.creator?'👑 ':''}ختمة ${kEsc(normDed(e.dedication))}${e.code===active?' ✓ الحالية':''}</button>`).join('')
   +'</div>';
 }
+function enterSharedKhatma(code,dedication){
+ migrateLegacyKhatma();
+ const prev=localStorage.getItem('sharedCode');
+ if(prev&&prev!==code&&kMode()==='shared')storeSharedCache(prev,khatmaState());
+ registerKhatma(code,{dedication:dedication||DEFAULT_DED,myName:localStorage.getItem('sharedName')||''});
+ localStorage.setItem('sharedCode',code);localStorage.setItem('lastSharedCode',code);
+ localStorage.setItem('sharedDedication',normDed(dedication||DEFAULT_DED));
+ localStorage.setItem('khatmaMode','shared');
+ if(!localStorage.getItem(cacheKeyFor(code)))storeSharedCache(code,kNorm(null));
+ syncBase=null;syncOnline=null;
+}
 function switchKhatma(code){
  migrateLegacyKhatma();
  const e=khatmaEntry(code);if(!e)return;
@@ -617,9 +631,15 @@ function openKhatma(){
  /* تطبيق الأندرويد يفتح من أيقونته دون رابط دعوة: إن كانت الختمة المحلية فارغة
     وعند المستخدم ختمة مشتركة دخلها أو أنشأها قبلاً، ندخله إياها مباشرة
     حتى يرى حجوزاتها بدل ختمة محلية فارغة. */
- if(kMode()!=='shared'&&!kHasData(khatmaState())){
+ if(kMode()!=='shared'){
   const list=myKhatmas();
-  if(list.length){switchKhatma(list[list.length-1].code);window.scrollTo(0,0);return}
+  if(list.length&&!kHasData(khatmaState())){switchKhatma(list[list.length-1].code);window.scrollTo(0,0);return}
+  if(!list.length){
+   /* لم يدخل ختمة مشتركة من قبل: الختمة الحالية وحجوزاتها مباشرة،
+      دون لصق رابط أو رمز ودون طلب اسم لمجرد المشاهدة. */
+   enterSharedKhatma(DEFAULT_KHATMA_CODE,DEFAULT_DED);
+   renderKhatma();window.scrollTo(0,0);syncFetch(true);return;
+  }
  }
  renderKhatma();window.scrollTo(0,0);
  if(kMode()==='shared')syncFetch(true);
@@ -647,7 +667,7 @@ function kTap(i){
  const a=khatmaState(),x=a[i],n=ar(i+1);
  if(x.st==='free'){
   kModal(`<h3>حجز الجزء ${n}</h3><p class="ksub">اكتب اسم من سيقرأ هذا الجزء</p>
-   <input id="kname" placeholder="الاسم" autocomplete="off">
+   <input id="kname" placeholder="الاسم" autocomplete="off" value="${kEsc(localStorage.getItem('sharedName')||'')}">
    <button class="kbtn" onclick="kReserve(${i})">حجز الجزء</button>
    <button class="kbtn ghost" onclick="kClose()">إلغاء</button>`);
   setTimeout(()=>{const el=$('kname');if(el)el.focus()},80);
@@ -675,6 +695,8 @@ async function kReserve(i){
   const cur=khatmaState()[i];
   if(ok&&cur.st!=='free'){kClose();renderKhatma();kToast('هذا الجزء حجزه '+cur.name+' قبلك، اختر جزءاً متاحاً آخر');return}
  }
+ localStorage.setItem('sharedName',name);
+ if(kMode()==='shared')registerKhatma(localStorage.getItem('sharedCode')||'',{myName:name});
  const a=khatmaState();a[i]={st:'reserved',name,prog:0,pos:0,startedAt:0,lastAt:Date.now(),doneAt:0};kSave(a);kClose();renderKhatma();
  if(kMode()==='shared')syncPushNow();
 }
@@ -1383,14 +1405,13 @@ async function joinByLink(){
  const code=parseKhatmaCodeInput(inp?inp.value:'');
  const name=((nm&&nm.value)||localStorage.getItem('sharedName')||'').trim();
  if(!code||!/^[A-Z0-9-]{6,32}$/.test(code)){if(inp){inp.focus();inp.placeholder='الصق رابط الختمة أو رمزها أولاً'}kToast('الصق رابط الختمة أو رمزها أولاً');return}
- if(!name){if(nm){nm.focus();nm.placeholder='اكتب اسمك أولاً'}return}
  await joinShared(code,name,$('joinLinkBtn'));
 }
 async function joinShared(codeArg,nameArg,btnArg){
  const code=parseKhatmaCodeInput(codeArg!==undefined?codeArg:($('joinCode')?$('joinCode').value:''));
  const name=(nameArg!==undefined?nameArg:($('joinName')?$('joinName').value:'')).trim();
  if(!code){if($('joinCode'))$('joinCode').focus();return}
- if(!name){if($('joinName')){$('joinName').focus();$('joinName').placeholder='اكتب اسمك أولاً'}return}
+ /* الاسم اختياري للمشاهدة، ويُطلب عند حجز جزء فقط */
  const btn=btnArg||$('syncJoinBtn');const btnLabel=btn?btn.textContent:'';
  if(btn){btn.disabled=true;btn.textContent='جارٍ الدخول...'}
  try{
@@ -1401,7 +1422,7 @@ async function joinShared(codeArg,nameArg,btnArg){
   const prevCode=localStorage.getItem('sharedCode');
   if(prevCode&&prevCode!==code&&kMode()==='shared')storeSharedCache(prevCode,khatmaState());
   registerKhatma(code,{dedication:meta.dedication,creatorName:meta.creatorName,myName:name});
-  localStorage.setItem('sharedCode',code);localStorage.setItem('lastSharedCode',code);localStorage.setItem('sharedName',name);
+  localStorage.setItem('sharedCode',code);localStorage.setItem('lastSharedCode',code);if(name)localStorage.setItem('sharedName',name);
   localStorage.setItem('sharedDedication',meta.dedication);
   localStorage.setItem('khatmaMode','shared');
   storeSharedCache(code,remote);
@@ -1483,20 +1504,8 @@ async function handleKhatmaInvite(code){
  const entry=khatmaEntry(code);
  if(entry){switchKhatma(code);return true}
  const savedName=(localStorage.getItem('sharedName')||'').trim();
- if(savedName){await joinShared(code,savedName);return true}
- const showJoin=ded=>{
-  kModal(`<h3>الانضمام للختمة المشتركة 🌿</h3>
-  <p class="ksub" style="line-height:1.9">ختمة قرآن صدقة جارية ${kEsc(ded)}.<br>اكتب اسمك فقط وادخل الختمة:</p>
-  <input id="joinCode" type="hidden" value="${kEsc(code)}">
-  <input id="joinName" placeholder="اسمك" autocomplete="off">
-  <button class="kbtn" id="syncJoinBtn" onclick="joinShared()">الانضمام للختمة</button>
-  <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
-  setTimeout(()=>{const el=$('joinName');if(el)el.focus()},150);
- };
- try{
-  const doc=await fbReq('GET',code);
-  showJoin(doc?parseDocMeta(doc).dedication:DEFAULT_DED);
- }catch(e){showJoin(DEFAULT_DED)}
+ /* الدخول والمشاهدة مباشرة دون اسم؛ الاسم يُطلب عند حجز جزء فقط */
+ await joinShared(code,savedName);return true;
  return true;
 }
 window.__handleKhatmaInvite=handleKhatmaInvite;
@@ -1520,6 +1529,12 @@ window.__handleKhatmaInvite=handleKhatmaInvite;
   migrateLegacyKhatma();
   const last=localStorage.getItem('lastSharedCode')||localStorage.getItem('sharedCode')||'';
   if(last&&khatmaEntry(last)&&localStorage.getItem('khatmaMode')==='shared'){
+   openKhatma();
+  }else if(!myKhatmas().length){
+   /* فتح التطبيق من الأيقونة دون رابط ودون ختمة سابقة:
+      الختمة الحالية وحجوزاتها مباشرة دون أي طلب لصق. */
+   openKhatma();
+  }else if(kMode()!=='shared'&&!kHasData(khatmaState())){
    openKhatma();
   }
  }catch(e){}
@@ -1677,7 +1692,7 @@ if('serviceWorker' in navigator){
    بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
 (function(){
  const IS_APK=false;
- const APP_VERSION_CODE=26, APP_VERSION_NAME='3.5';
+ const APP_VERSION_CODE=27, APP_VERSION_NAME='3.6';
  const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
  const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
  function overlay(html){
@@ -1696,6 +1711,7 @@ if('serviceWorker' in navigator){
   const o=overlay('<h2 style="margin:0 0 6px;font-size:24px">ما الجديد 🌿</h2>'
    +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
    +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
+   +'<li>الختمة الحالية وحجوزاتها تظهر مباشرة عند فتح التطبيق</li>'
    +'<li>الدخول التلقائي للختمة من رابط المشاركة، دون طلب الرابط مرة ثانية</li>'
    +'<li>إصلاح ظهور بيانات الختمة عند المشاركين</li>'
    +'<li>إصلاح تشغيل قصائد الأب</li>'
