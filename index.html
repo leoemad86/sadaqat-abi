@@ -350,11 +350,12 @@ body.dark .zahra-stage{color:var(--gold2)}
  <button class="darkToggle" title="الوضع الليلي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg></button></div></div>
  <div class="kwrap">
   <div class="khero"><div class="orn">۞</div><h2>ختمة قرآن</h2>
-   <p class="ded">صدقة جارية عن روحه</p>
+   <p class="ded" id="kded">صدقة جارية عن روحه</p>
    <div class="kprog"><div class="kbar" id="kbar"></div></div>
    <div class="kptext" id="kptext"></div>
   </div>
   <div class="kmodebar" id="kmodebar"></div><div class="kstatus" id="kstatus"></div>
+  <div id="myKhatmasBox"></div>
   <div class="klegend">
    <span><i style="background:linear-gradient(135deg,var(--gold2),var(--gold))"></i>مكتمل</span>
    <span><i style="background:rgba(193,154,61,.35);border:1px solid var(--gold)"></i>محجوز</span>
@@ -363,7 +364,8 @@ body.dark .zahra-stage{color:var(--gold2)}
   <div class="kgrid" id="kgrid"></div>
   <div id="kdoneBox"></div>
   <button class="kshare" id="kshare"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3z"/></svg> مشاركة حالة الختمة بالواتساب</button>
-  <button class="kbtn ghost" style="margin-top:14px" onclick="openSync()">الختمة المشتركة والمزامنة بين الهواتف</button>
+  <button class="kbtn" style="margin-top:14px" onclick="openCreateKhatma()">إنشاء ختمة جديدة 🌿</button>
+  <button class="kbtn ghost" style="margin-top:10px" onclick="openSync()">ختماتي والمشاركة والمزامنة بين الهواتف</button>
   <div id="notifBox"></div>
   <div id="adminBox"></div>
   <p class="khint">المس أي جزء متاح لحجزه باسم من سيقرأه، ثم اقرأه من داخل التطبيق فيتلوّن تدريجياً بنسبة قراءتك، ولا يُفعَّل زر الإكمال إلا بعد الوصول لنهاية الجزء. ثم شارك الحالة بالواتساب لإعلام البقية.</p>
@@ -524,13 +526,78 @@ function kNorm(a){
  if(Array.isArray(a)&&a.length===30)return a.map(x=>({st:['free','reserved','done'].includes(x&&x.st)?x.st:'free',name:(x&&x.name)||'',prog:Math.min(100,Math.max(0,+(x&&x.prog)||0)),pos:+(x&&x.pos)||0,startedAt:+(x&&x.startedAt)||0,lastAt:+(x&&x.lastAt)||0,doneAt:+(x&&x.doneAt)||0}));
  return Array.from({length:30},()=>({st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:0,doneAt:0}));
 }
+
+/* ===== ختمات متعددة: أي مستخدم ينشئ ختمته الخاصة ===== */
+const DEFAULT_DED='عن روح المرحوم عادل محمد سويد';
+function myKhatmas(){try{const a=JSON.parse(localStorage.getItem('myKhatmas')||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function saveMyKhatmas(a){localStorage.setItem('myKhatmas',JSON.stringify(a))}
+function normDed(d){d=String(d||'').trim().replace(/\s+/g,' ');if(!d)return DEFAULT_DED;
+ if(/^صدقة جارية\s+/.test(d))d=d.replace(/^صدقة جارية\s+/,'');
+ if(!/^عن روح/.test(d))d='عن روح '+d;return d}
+function khatmaEntry(code){return myKhatmas().find(x=>x.code===code)||null}
+function registerKhatma(code,info){
+ const a=myKhatmas();let e=a.find(x=>x.code===code);
+ if(!e){e={code};a.push(e)}
+ if(info.dedication)e.dedication=normDed(info.dedication);
+ if(info.creatorName)e.creatorName=info.creatorName;
+ if(info.myName)e.myName=info.myName;
+ e.creator=!!(info.creator||e.creator||localStorage.getItem('creatorKey:'+code));
+ if(!e.dedication)e.dedication=DEFAULT_DED;
+ saveMyKhatmas(a);return e;
+}
+function migrateLegacyKhatma(){
+ const code=localStorage.getItem('sharedCode');
+ if(code&&!khatmaEntry(code))
+  registerKhatma(code,{dedication:localStorage.getItem('sharedDedication')||DEFAULT_DED,
+   myName:localStorage.getItem('sharedName')||'',creator:!!localStorage.getItem('creatorKey:'+code)});
+ const legacy=localStorage.getItem('khatmaSharedCache');
+ if(code&&legacy&&!localStorage.getItem('khatmaCache:'+code))
+  localStorage.setItem('khatmaCache:'+code,legacy);
+}
+function currentDed(){
+ if(kMode()!=='shared')return DEFAULT_DED;
+ const e=khatmaEntry(localStorage.getItem('sharedCode')||'');
+ return normDed((e&&e.dedication)||localStorage.getItem('sharedDedication')||DEFAULT_DED);
+}
+function cacheKeyFor(code){return 'khatmaCache:'+code}
+function storeSharedCache(code,a){
+ localStorage.setItem(cacheKeyFor(code),JSON.stringify(a));
+ if(code===localStorage.getItem('sharedCode'))localStorage.setItem('khatmaSharedCache',JSON.stringify(a));
+}
+function renderMyKhatmas(){
+ const el=$('myKhatmasBox');if(!el)return;
+ migrateLegacyKhatma();
+ const a=myKhatmas();
+ if(!a.length){el.innerHTML='';return}
+ const active=kMode()==='shared'?localStorage.getItem('sharedCode'):'';
+ el.innerHTML='<div class="acard" style="margin-top:12px"><h3>ختماتي 🌿</h3>'
+  +'<p>ختمات أنشأتها أو دخلتها من هذا الجهاز، اضغط أي ختمة للتبديل بينها.</p>'
+  +a.map(e=>`<button class="kbtn ${e.code===active?'':'ghost'}" style="margin-top:8px" onclick="switchKhatma('${kEsc(e.code)}')">${e.creator?'👑 ':''}ختمة ${kEsc(normDed(e.dedication))}${e.code===active?' ✓ الحالية':''}</button>`).join('')
+  +'</div>';
+}
+function switchKhatma(code){
+ migrateLegacyKhatma();
+ const e=khatmaEntry(code);if(!e)return;
+ const cur=localStorage.getItem('sharedCode');
+ if(cur&&cur!==code)storeSharedCache(cur,khatmaState());
+ localStorage.setItem('sharedCode',code);
+ if(e.myName)localStorage.setItem('sharedName',e.myName);
+ localStorage.setItem('sharedDedication',normDed(e.dedication));
+ localStorage.setItem('khatmaMode','shared');
+ const cache=localStorage.getItem(cacheKeyFor(code));
+ localStorage.setItem('khatmaSharedCache',cache||JSON.stringify(kNorm(null)));
+ syncBase=null;syncOnline=null;
+ kClose();renderKhatma();syncFetch(true);
+ kToast('أنت الآن في ختمة '+normDed(e.dedication));
+}
 function kMode(){return localStorage.getItem('khatmaMode')==='shared'&&localStorage.getItem('sharedCode')?'shared':'local'}
 function khatmaState(){
- try{return kNorm(JSON.parse(localStorage.getItem(kMode()==='shared'?'khatmaSharedCache':KKEY)||'null'))}catch(e){return kNorm(null)}
+ try{const key=kMode()==='shared'?cacheKeyFor(localStorage.getItem('sharedCode')||''):KKEY;
+  return kNorm(JSON.parse(localStorage.getItem(key)||localStorage.getItem('khatmaSharedCache')||'null'))}catch(e){return kNorm(null)}
 }
 function kSave(a){
  a=kNorm(a);
- if(kMode()==='shared'){localStorage.setItem('khatmaSharedCache',JSON.stringify(a));syncQueuePush(a)}
+ if(kMode()==='shared'){storeSharedCache(localStorage.getItem('sharedCode')||'',a);syncQueuePush(a)}
  else localStorage.setItem(KKEY,JSON.stringify(a));
 }
 const kEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -540,7 +607,8 @@ function openKhatma(){
  if(kMode()==='shared')syncFetch(true);
 }
 function renderKhatma(){
- renderKMode();renderNotifBox();renderAdmin();
+ renderKMode();renderNotifBox();renderAdmin();renderMyKhatmas();
+ const dedEl=$('kded');if(dedEl)dedEl.textContent='صدقة جارية '+currentDed();
  const a=khatmaState(), done=a.filter(x=>x.st==='done').length;
  $('kbar').style.width=(done/30*100)+'%';
  $('kptext').textContent='اكتمل '+ar(done)+' من ٣٠ جزءاً';
@@ -550,7 +618,7 @@ function renderKhatma(){
   return `<button class="kpart ${x.st==='free'?'':x.st}" onclick="kTap(${i})"><i class="kfill" style="height:${x.st==='free'?0:pct}%"></i><b>${ar(i+1)}</b><span>${label}</span></button>`;
  }).join('');
  $('kdoneBox').innerHTML=done===30?`<div class="kdone"><h3>تقبل الله، اكتملت الختمة 🌿</h3>
-  <p>اللهم اجعل ثواب هذه الختمة صدقة جارية عن روح المرحوم عادل محمد سويد، واغفر له وارحمه واجعل قبره روضة من رياض الجنة، واجمعنا به في جنات النعيم.</p>
+  <p>اللهم اجعل ثواب هذه الختمة صدقة جارية ${kEsc(currentDed())}، واغفر له وارحمه واجعل قبره روضة من رياض الجنة، واجمعنا به في جنات النعيم.</p>
   <button class="knew" onclick="kNew()">بدء ختمة جديدة</button></div>`:'';
 }
 function kModal(html){$('ksheet').innerHTML='<button class="kx" aria-label="إغلاق" title="إغلاق" onclick="kClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'+html;$('kmodal').style.display='flex'}
@@ -605,13 +673,13 @@ function kShareText(){
  const done=a.map((x,i)=>({x,n:i+1})).filter(o=>o.x.st==='done');
  const res=a.map((x,i)=>({x,n:i+1})).filter(o=>o.x.st==='reserved');
  const free=a.map((x,i)=>i+1).filter(n=>a[n-1].st==='free');
- let t='🌿 ختمة قرآن كريم\nصدقة جارية عن روح المرحوم عادل محمد سويد\n';
+ let t='🌿 ختمة قرآن كريم\nصدقة جارية '+currentDed()+'\n';
  if(kMode()==='shared')t+='رمز الختمة المشتركة: '+localStorage.getItem('sharedCode')+'\nرابط الدخول: '+pwaInviteLink(localStorage.getItem('sharedCode'))+'\n';
  t+='اكتمل '+done.length+' من 30 جزءاً\n';
  if(done.length)t+='\n✅ الأجزاء المكتملة:\n'+done.map(o=>'الجزء '+o.n+' — أكمله '+o.x.name).join('\n')+'\n';
  if(res.length)t+='\n📖 أجزاء محجوزة قيد القراءة:\n'+res.map(o=>'الجزء '+o.n+' — '+o.x.name+' (قرأ '+Math.round(o.x.prog||0)+'٪)').join('\n')+'\n';
  if(free.length)t+='\n🤲 الأجزاء المتاحة: '+free.join('، ')+'\nمن يأخذ جزءاً يقرأه ويخبرنا عند إكماله، تقبل الله من الجميع.';
- else t+='\nتقبل الله، اكتملت الختمة. اللهم اجعل ثوابها عن روح المرحوم عادل محمد سويد واغفر له وارحمه.';
+ else t+='\nتقبل الله، اكتملت الختمة. اللهم اجعل ثوابها '+currentDed()+' واغفر له وارحمه.';
  return t;
 }
 $('kshare').onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent(kShareText()),'_blank')};
@@ -1012,7 +1080,7 @@ async function adminFree(i){
   remote[i]={st:'free',name:'',prog:0,pos:0,startedAt:0,lastAt:0,doneAt:0};
   const parts={};parts['p'+(i+1)]=partFields(remote[i]);
   await fbReq('PATCH',code,{fields:{parts:{mapValue:{fields:parts}}}},['parts.p'+(i+1)]);
-  localStorage.setItem('khatmaSharedCache',JSON.stringify(remote));syncBase=remote;
+  storeSharedCache(code,remote);syncBase=remote;
   kClose();renderKhatma();
   kToast('حُرّر الجزء '+ar(i+1)+' وصار متاحاً للحجز');
  }catch(e){kToast('تعذّر التحرير، تأكد من النت وحاول مرة أخرى')}
@@ -1028,11 +1096,20 @@ function partFields(x){return {mapValue:{fields:{
  prog:{integerValue:String(Math.round(x.prog||0))},pos:{integerValue:String(Math.round(x.pos||0))},
  startedAt:{integerValue:String(Math.round(x.startedAt||0))},lastAt:{integerValue:String(Math.round(x.lastAt||0))},
  doneAt:{integerValue:String(Math.round(x.doneAt||0))}}}}}
-function docFields(a,creatorKey){const parts={};a.forEach((x,i)=>parts['p'+(i+1)]=partFields(x));
- const f={title:{stringValue:'ختمة قرآن — صدقة جارية عن روح المرحوم عادل محمد سويد'},
+function docFields(a,creatorKey,dedication,creatorName){const parts={};a.forEach((x,i)=>parts['p'+(i+1)]=partFields(x));
+ const ded=normDed(dedication||DEFAULT_DED);
+ const f={title:{stringValue:'ختمة قرآن — صدقة جارية '+ded},
+ dedication:{stringValue:ded},
  createdAt:{integerValue:String(Date.now())},parts:{mapValue:{fields:parts}}};
+ if(creatorName)f.creatorName={stringValue:creatorName};
  if(creatorKey)f.creatorKey={stringValue:creatorKey};
  return f}
+function parseDocMeta(doc){
+ const f=(doc&&doc.fields)||{};
+ const ded=((f.dedication||{}).stringValue)||'';
+ return {dedication:ded?normDed(ded):DEFAULT_DED,
+  creatorName:((f.creatorName||{}).stringValue)||''};
+}
 function parseDoc(doc){
  const f=(doc&&doc.fields)||{}, pf=((f.parts||{}).mapValue||{}).fields||{};
  const iv=v=>v&&v.integerValue!==undefined?+v.integerValue:0;
@@ -1064,7 +1141,7 @@ function renderKMode(){
  const code=localStorage.getItem('sharedCode'),name=localStorage.getItem('sharedName')||'';
  const dot='<span class="dot'+(syncOnline===false?' off':'')+'"></span>';
  const conn=syncOnline===null?'جارٍ الاتصال...':syncOnline?'متصل، تتزامن الختمة عند الكل':'غير متصل، ستتزامن عند عودة النت';
- st.innerHTML=dot+'<b>ختمة مشتركة</b>'+(name?' · أنت: '+kEsc(name):'')+'<br>'+conn
+ st.innerHTML=dot+'<b>ختمة مشتركة</b> صدقة جارية '+kEsc(currentDed())+(isCreator()?' 👑 أنت المنشئ':'')+(name?' · أنت: '+kEsc(name):'')+'<br>'+conn
   +' · <button onclick="syncFetch(true)">تحديث الآن</button> · <button onclick="openSync()">مشاركة الختمة</button>';
 }
 function kSetMode(m){
@@ -1087,17 +1164,22 @@ async function syncFetch(manual){
  try{
   const doc=await fbReq('GET',code);
   if(!doc){syncOnline=false;renderKMode();if(manual)kToast('لم نجد ختمة بهذا الرمز');return false}
+  if(localStorage.getItem('sharedCode')!==code)return false;
   const remote=parseDoc(doc);
+  const meta=parseDocMeta(doc);
+  registerKhatma(code,{dedication:meta.dedication,creatorName:meta.creatorName,
+   myName:localStorage.getItem('sharedName')||''});
+  localStorage.setItem('sharedDedication',meta.dedication);
   const before=khatmaState();
   const merged=syncMerge(remote);
   syncBase=remote;
-  localStorage.setItem('khatmaSharedCache',JSON.stringify(merged));
+  storeSharedCache(code,merged);
   const wasOnline=syncOnline;syncOnline=true;
   /* تنبيه عند إكمال جديد من غيرك */
   merged.forEach((x,i)=>{
    if(x.st==='done'&&before[i].st!=='done'&&x.name!==(localStorage.getItem('sharedName')||'')){
-    kToast('أكمل '+x.name+' الجزء رقم '+(i+1)+' من ختمة المرحوم عادل محمد سويد ✓ تقبل الله منه');
-    showSysNotif('صدقة أبي','أكمل '+x.name+' الجزء رقم '+(i+1)+' من ختمة المرحوم عادل محمد سويد');
+    kToast('أكمل '+x.name+' الجزء رقم '+(i+1)+' من الختمة صدقة جارية '+currentDed()+' ✓ تقبل الله منه');
+    showSysNotif('صدقة أبي','أكمل '+x.name+' الجزء رقم '+(i+1)+' من الختمة صدقة جارية '+currentDed());
    }
   });
   if(view==='khatma')renderKhatma();else renderKMode();
@@ -1150,7 +1232,9 @@ function pwaInviteLink(code){
  return base+(base.includes('?')?'&':'?')+'khatma='+encodeURIComponent(code);
 }
 function inviteText(code){
- return '🌿 ختمة قرآن كريم مشتركة\nصدقة جارية عن روح المرحوم عادل محمد سويد\n\n'
+ const e=khatmaEntry(code);
+ const ded=normDed((e&&e.dedication)||(code===localStorage.getItem('sharedCode')?currentDed():DEFAULT_DED));
+ return '🌿 ختمة قرآن كريم مشتركة\nصدقة جارية '+ded+'\n\n'
  +'نتقاسم أجزاء الختمة الثلاثين، وكل من يحجز جزءاً ويكمله يظهر عند البقية.\n\n'
  +'افتح الرابط واكتب اسمك فقط، واحجز جزءاً متاحاً:\n'+pwaInviteLink(code)+'\n\n'
  +'تقبل الله من الجميع.';
@@ -1164,6 +1248,9 @@ function copyKhatmaLink(b){
 async function createShared(){
  const name=($('syncName').value||'').trim();
  if(!name){$('syncName').focus();$('syncName').placeholder='اكتب اسمك أولاً';return}
+ const dedRaw=($('syncDed')?$('syncDed').value:'').trim();
+ if(!dedRaw){if($('syncDed')){$('syncDed').focus();$('syncDed').placeholder='اكتب اسم من تهدي الختمة لروحه أولاً'}return}
+ const dedication=normDed(dedRaw);
  const btn=$('syncCreateBtn');btn.disabled=true;btn.textContent='جارٍ إنشاء الختمة...';
  try{
   let code='',exists=true;
@@ -1171,16 +1258,20 @@ async function createShared(){
   if(exists)throw new Error('code');
   const empty=kNorm(null);
   const ckey='CK-'+Math.random().toString(36).slice(2,10).toUpperCase()+Date.now().toString(36).toUpperCase();
-  await fbReq('PATCH',code,{fields:docFields(empty,ckey)});
+  const prevCode=localStorage.getItem('sharedCode');
+  if(prevCode&&prevCode!==code)storeSharedCache(prevCode,khatmaState());
+  await fbReq('PATCH',code,{fields:docFields(empty,ckey,dedication,name)});
   localStorage.setItem('creatorKey:'+code,ckey);
+  registerKhatma(code,{dedication,creatorName:name,myName:name,creator:true});
   localStorage.setItem('sharedCode',code);localStorage.setItem('sharedName',name);
+  localStorage.setItem('sharedDedication',dedication);
   localStorage.setItem('khatmaMode','shared');
-  localStorage.setItem('khatmaSharedCache',JSON.stringify(empty));
+  storeSharedCache(code,empty);
   syncBase=empty;syncOnline=true;
   renderKhatma();openSync();
-  kToast('أُنشئت الختمة المشتركة، اضغط «مشاركة الختمة» لدعوة أهلك');
+  kToast('أُنشئت ختمتك صدقة جارية '+dedication+'، اضغط «مشاركة الختمة» لدعوة من تريد');
  }catch(e){
-  btn.disabled=false;btn.textContent='إنشاء ختمة مشتركة جديدة';
+  btn.disabled=false;btn.textContent='إنشاء ختمة جديدة';
   kToast('تعذر إنشاء الختمة، تأكد من النت وحاول مرة ثانية');
  }
 }
@@ -1194,12 +1285,17 @@ async function joinShared(){
   const doc=await fbReq('GET',code);
   if(!doc){btn.disabled=false;btn.textContent='الانضمام للختمة';kToast('لم نجد ختمة بهذا الرمز، تأكد من الرمز');return}
   const remote=parseDoc(doc);
+  const meta=parseDocMeta(doc);
+  const prevCode=localStorage.getItem('sharedCode');
+  if(prevCode&&prevCode!==code)storeSharedCache(prevCode,khatmaState());
+  registerKhatma(code,{dedication:meta.dedication,creatorName:meta.creatorName,myName:name});
   localStorage.setItem('sharedCode',code);localStorage.setItem('sharedName',name);
+  localStorage.setItem('sharedDedication',meta.dedication);
   localStorage.setItem('khatmaMode','shared');
-  localStorage.setItem('khatmaSharedCache',JSON.stringify(remote));
+  storeSharedCache(code,remote);
   syncBase=remote;syncOnline=true;
   kClose();renderKhatma();
-  kToast('دخلت الختمة المشتركة، احجز جزءاً متاحاً وابدأ القراءة');
+  kToast('دخلت الختمة صدقة جارية '+currentDed()+'، احجز جزءاً متاحاً وابدأ القراءة');
  }catch(e){
   btn.disabled=false;btn.textContent='الانضمام للختمة';
   kToast('تعذر الاتصال بالخادم، تأكد من النت وحاول مرة ثانية');
@@ -1211,13 +1307,33 @@ function copyCode(b){
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(done).catch(done);
  else done();
 }
+function createFormHtml(){
+ const name=localStorage.getItem('sharedName')||'';
+ return `<h3>إنشاء ختمة جديدة 🌿</h3>
+  <p class="ksub" style="line-height:1.9">أنشئ ختمة خاصة بك صدقة جارية عن روح من تريد، وشارك رابطها مع من تريد. تصير أنت منشئها ولك لوحة تحكمها بجهازك فقط.</p>
+  <input id="syncName" placeholder="اسمك" autocomplete="off" value="${kEsc(name)}">
+  <input id="syncDed" placeholder="اسم من تهدي الختمة لروحه، مثال: المرحوم فلان" autocomplete="off">
+  <button class="kbtn" id="syncCreateBtn" onclick="createShared()">إنشاء ختمة جديدة</button>`;
+}
+function openCreateKhatma(){
+ migrateLegacyKhatma();
+ kModal(createFormHtml()+'<button class="kbtn ghost" onclick="kClose()">إغلاق</button>');
+ setTimeout(()=>{const el=$('syncName');if(el&&!el.value)el.focus()},80);
+}
 function openSync(){
+ migrateLegacyKhatma();
+ const list=myKhatmas();
+ const active=kMode()==='shared'?localStorage.getItem('sharedCode'):'';
+ const listHtml=list.length?('<p class="ksub" style="margin-top:16px;line-height:1.9"><b>ختماتي:</b> اضغط أي ختمة للتبديل بينها.</p>'
+  +list.map(e=>`<button class="kbtn ${e.code===active?'':'ghost'}" style="margin-top:8px" onclick="switchKhatma('${kEsc(e.code)}')">${e.creator?'👑 ':''}ختمة ${kEsc(normDed(e.dedication))}${e.code===active?' ✓ الحالية':''}</button>`).join('')):'';
  if(kMode()==='shared'){
   const code=localStorage.getItem('sharedCode'),name=localStorage.getItem('sharedName')||'';
   kModal(`<h3>الختمة المشتركة 🌿</h3>
-   <p class="ksub" style="line-height:1.9">أنت داخل باسم: ${kEsc(name)}<br>شارك الختمة مع أهلك: من يفتح الرابط يدخل مباشرة ويكتب اسمه فقط.</p>
+   <p class="ksub" style="line-height:1.9">ختمة صدقة جارية ${kEsc(currentDed())}${isCreator()?' 👑 أنت منشئها ولك لوحة تحكمها':''}<br>أنت داخل باسم: ${kEsc(name)}<br>شارك الختمة مع من تريد: من يفتح الرابط يدخل مباشرة ويكتب اسمه فقط.</p>
    <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة الختمة 🌿</button>
    <button class="kbtn ghost" onclick="copyKhatmaLink(this)">نسخ رابط الختمة</button>
+   ${listHtml}
+   <button class="kbtn" style="margin-top:14px" onclick="openCreateKhatma()">إنشاء ختمة جديدة 🌿</button>
    <p class="ksub" style="margin-top:14px;font-size:13px">رمز الختمة: <span dir="ltr">${kEsc(code)}</span></p>
    <button class="kbtn ghost" onclick="syncFetch(true);kClose()">تحديث الآن</button>
    <button class="kbtn ghost" onclick="kSetMode('local');kClose()">الرجوع لختمتي المحلية</button>
@@ -1225,9 +1341,9 @@ function openSync(){
   return;
  }
  kModal(`<h3>ختمة مشتركة بين الهواتف 🌿</h3>
-  <p class="ksub" style="line-height:1.9">تقاسموا أجزاء الختمة الثلاثين: من يحجز جزءاً أو يكمله يظهر عند البقية خلال ثوانٍ، مع تنبيه داخل التطبيق عند إكمال أي جزء.</p>
-  <input id="syncName" placeholder="اسمك" autocomplete="off">
-  <button class="kbtn" id="syncCreateBtn" onclick="createShared()">إنشاء ختمة مشتركة جديدة</button>
+  <p class="ksub" style="line-height:1.9">تقاسموا أجزاء الختمة الثلاثين: من يحجز جزءاً أو يكمله يظهر عند البقية خلال ثوانٍ، مع تنبيه داخل التطبيق عند إكمال أي جزء. أي مستخدم يقدر ينشئ ختمته الخاصة ويرسلها لمن يريد.</p>
+  ${listHtml}
+  ${createFormHtml()}
   <p class="ksub" style="margin-top:16px;line-height:1.9">إذا وصلك رابط ختمة من الأهل افتحه مباشرة واكتب اسمك فقط.</p>
   <button class="kbtn ghost" style="font-size:14px" onclick="document.getElementById('manualJoin').style.display='block';this.style.display='none'">عندي رمز</button>
   <div id="manualJoin" style="display:none">
@@ -1353,14 +1469,22 @@ if('serviceWorker' in navigator){
   if(code&&/^[A-Z0-9-]{6,32}$/.test(code)){
    const already=(typeof kMode==='function'&&kMode()==='shared'&&localStorage.getItem('sharedCode')===code);
    if(typeof openKhatma==='function')openKhatma();
-   if(!already&&typeof kModal==='function'){
-    kModal(`<h3>الانضمام للختمة المشتركة 🌿</h3>
-     <p class="ksub" style="line-height:1.9">ختمة قرآن صدقة جارية عن روح المرحوم عادل محمد سويد.<br>اكتب اسمك فقط وادخل الختمة:</p>
+   if(!already&&typeof switchKhatma==='function'&&typeof khatmaEntry==='function'&&khatmaEntry(code)){
+    switchKhatma(code);
+   }else if(!already&&typeof kModal==='function'){
+    const showJoin=ded=>{
+     kModal(`<h3>الانضمام للختمة المشتركة 🌿</h3>
+     <p class="ksub" style="line-height:1.9">ختمة قرآن صدقة جارية ${ded}.<br>اكتب اسمك فقط وادخل الختمة:</p>
      <input id="joinCode" type="hidden" value="${code}">
      <input id="joinName" placeholder="اسمك" autocomplete="off">
      <button class="kbtn" id="syncJoinBtn" onclick="joinShared()">الانضمام للختمة</button>
      <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
-    setTimeout(()=>{const el=document.getElementById('joinName');if(el)el.focus()},150);
+     setTimeout(()=>{const el=document.getElementById('joinName');if(el)el.focus()},150);
+    };
+    if(typeof fbReq==='function'&&typeof parseDocMeta==='function'){
+     fbReq('GET',code).then(doc=>showJoin(doc?parseDocMeta(doc).dedication:'عن روح المرحوم عادل محمد سويد'))
+      .catch(()=>showJoin('عن روح المرحوم عادل محمد سويد'));
+    }else showJoin('عن روح المرحوم عادل محمد سويد');
    }
   }
  }catch(e){}
