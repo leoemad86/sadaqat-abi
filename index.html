@@ -674,7 +674,7 @@ function kShareText(){
  const res=a.map((x,i)=>({x,n:i+1})).filter(o=>o.x.st==='reserved');
  const free=a.map((x,i)=>i+1).filter(n=>a[n-1].st==='free');
  let t='🌿 ختمة قرآن كريم\nصدقة جارية '+currentDed()+'\n';
- if(kMode()==='shared')t+='رمز الختمة المشتركة: '+localStorage.getItem('sharedCode')+'\nرابط الدخول: '+pwaInviteLink(localStorage.getItem('sharedCode'))+'\n';
+ if(kMode()==='shared')t+='رابط الدخول للختمة: '+pwaInviteLink(localStorage.getItem('sharedCode'))+'\n';
  t+='اكتمل '+done.length+' من 30 جزءاً\n';
  if(done.length)t+='\n✅ الأجزاء المكتملة:\n'+done.map(o=>'الجزء '+o.n+' — أكمله '+o.x.name).join('\n')+'\n';
  if(res.length)t+='\n📖 أجزاء محجوزة قيد القراءة:\n'+res.map(o=>'الجزء '+o.n+' — '+o.x.name+' (قرأ '+Math.round(o.x.prog||0)+'٪)').join('\n')+'\n';
@@ -1245,6 +1245,15 @@ function copyKhatmaLink(b){
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(done).catch(()=>done());
  else done();
 }
+function showKhatmaCreated(code,dedication){
+ const link=pwaInviteLink(code);
+ kModal(`<h3>أُنشئت ختمتك 🌿</h3>
+  <p class="ksub" style="line-height:1.9">ختمة صدقة جارية ${kEsc(dedication)}<br>هذا رابط مشاركة الختمة، أرسله لمن تريد ومن يفتحه يدخل مباشرة ويكتب اسمه فقط:</p>
+  <input id="khatmaLink" class="ltr" readonly value="${kEsc(link)}" onclick="this.select()" style="letter-spacing:0;text-transform:none;font-weight:600;font-size:14px;text-align:left">
+  <button class="kbtn" onclick="copyKhatmaLink(this)">نسخ الرابط</button>
+  <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة بالواتساب 🌿</button>
+  <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
+}
 async function createShared(){
  const name=($('syncName').value||'').trim();
  if(!name){$('syncName').focus();$('syncName').placeholder='اكتب اسمك أولاً';return}
@@ -1268,8 +1277,7 @@ async function createShared(){
   localStorage.setItem('khatmaMode','shared');
   storeSharedCache(code,empty);
   syncBase=empty;syncOnline=true;
-  renderKhatma();openSync();
-  kToast('أُنشئت ختمتك صدقة جارية '+dedication+'، اضغط «مشاركة الختمة» لدعوة من تريد');
+  renderKhatma();showKhatmaCreated(code,dedication);
  }catch(e){
   btn.disabled=false;btn.textContent='إنشاء ختمة جديدة';
   kToast('تعذر إنشاء الختمة، تأكد من النت وحاول مرة ثانية');
@@ -1301,12 +1309,6 @@ async function joinShared(){
   kToast('تعذر الاتصال بالخادم، تأكد من النت وحاول مرة ثانية');
  }
 }
-function copyCode(b){
- const code=localStorage.getItem('sharedCode')||'';
- const done=()=>{b.textContent='نُسخ الرمز ✓'};
- if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(done).catch(done);
- else done();
-}
 function createFormHtml(){
  const name=localStorage.getItem('sharedName')||'';
  return `<h3>إنشاء ختمة جديدة 🌿</h3>
@@ -1330,11 +1332,11 @@ function openSync(){
   const code=localStorage.getItem('sharedCode'),name=localStorage.getItem('sharedName')||'';
   kModal(`<h3>الختمة المشتركة 🌿</h3>
    <p class="ksub" style="line-height:1.9">ختمة صدقة جارية ${kEsc(currentDed())}${isCreator()?' 👑 أنت منشئها ولك لوحة تحكمها':''}<br>أنت داخل باسم: ${kEsc(name)}<br>شارك الختمة مع من تريد: من يفتح الرابط يدخل مباشرة ويكتب اسمه فقط.</p>
-   <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة الختمة 🌿</button>
-   <button class="kbtn ghost" onclick="copyKhatmaLink(this)">نسخ رابط الختمة</button>
+   <input id="khatmaLink" class="ltr" readonly value="${kEsc(pwaInviteLink(code))}" onclick="this.select()" style="letter-spacing:0;text-transform:none;font-weight:600;font-size:14px;text-align:left">
+   <button class="kbtn" onclick="copyKhatmaLink(this)">نسخ الرابط</button>
+   <button class="kbtn" style="font-size:19px;padding:18px" onclick="window.open('https://wa.me/?text='+encodeURIComponent(inviteText('${kEsc(code)}')),'_blank')">مشاركة بالواتساب 🌿</button>
    ${listHtml}
    <button class="kbtn" style="margin-top:14px" onclick="openCreateKhatma()">إنشاء ختمة جديدة 🌿</button>
-   <p class="ksub" style="margin-top:14px;font-size:13px">رمز الختمة: <span dir="ltr">${kEsc(code)}</span></p>
    <button class="kbtn ghost" onclick="syncFetch(true);kClose()">تحديث الآن</button>
    <button class="kbtn ghost" onclick="kSetMode('local');kClose()">الرجوع لختمتي المحلية</button>
    <button class="kbtn ghost" onclick="kClose()">إغلاق</button>`);
@@ -1496,7 +1498,7 @@ if('serviceWorker' in navigator){
    بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
 (function(){
  const IS_APK=false;
- const APP_VERSION_CODE=21, APP_VERSION_NAME='3.0';
+ const APP_VERSION_CODE=22, APP_VERSION_NAME='3.1';
  const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
  const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
  function overlay(html){
@@ -1516,7 +1518,7 @@ if('serviceWorker' in navigator){
    +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
    +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
    +'<li>ختمة خاصة لكل مستخدم يرسلها لمن يريد</li>'
-   +'<li>مشاركة الختمة برابط مباشر دون رمز</li>'
+   +'<li>رابط مشاركة الختمة يظهر مباشرة عند إنشائها</li>'
    +'<li>لوحة تحكم المنشئ لإزالة من لم يكمل</li>'
    +'<li>إشعارات عند إكمال أجزاء الختمة</li>'
    +'<li>قصائد عن الأب</li>'
