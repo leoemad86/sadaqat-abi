@@ -1,5 +1,5 @@
 /* صدقة أبي — service worker: app shell cache, live network passthrough */
-const CACHE='sadaqat-abi-v10';
+const CACHE='sadaqat-abi-v11';
 const POEM_CACHE='sadaqat-abi-poems';
 const CORE=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{
@@ -14,7 +14,7 @@ self.addEventListener('fetch',e=>{
   const url=new URL(req.url);
   /* Downloaded poems: serve from cache so they play offline */
   if(url.hostname==='shiavoice.com'){
-    e.respondWith(caches.open(POEM_CACHE).then(c=>c.match(req.url)).then(hit=>hit||fetch(req)));
+    e.respondWith(caches.open(POEM_CACHE).then(c=>c.match(req.url)).then(hit=>hit||fetch(new Request(req.url,{mode:'no-cors',referrerPolicy:'no-referrer',headers:req.headers}))));
     return;
   }
   /* Live services (Firestore sync, audio streaming/downloads) always hit network */
@@ -49,7 +49,7 @@ self.addEventListener('notificationclick',e=>{
 self.addEventListener('message',e=>{
   const d=e.data||{};const port=e.ports&&e.ports[0];
   if(d.type==='cache-poem'&&d.url){
-    e.waitUntil(caches.open(POEM_CACHE).then(c=>c.add(new Request(d.url,{mode:'no-cors'})))
+    e.waitUntil(caches.open(POEM_CACHE).then(c=>c.add(new Request(d.url,{mode:'no-cors',referrerPolicy:'no-referrer'})))
       .then(()=>port&&port.postMessage({ok:true}))
       .catch(()=>port&&port.postMessage({ok:false})));
   }
