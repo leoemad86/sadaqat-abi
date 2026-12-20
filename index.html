@@ -1081,7 +1081,7 @@ refreshDl();checkReminder(false);
 
 renderList();renderListen();setNav('landing');
 
-/* ===== تبديل صور الوالد في الواجهة كل دقيقتين ===== */
+/* ===== تبديل صور الوالد في الواجهة كل دقيقتين أو بالضغط على الصورة ===== */
 const HERO_SLIDE_MS=120000;
 let heroIdx=0,heroElapsed=0;
 const heroSlides=[null,...document.querySelectorAll('.hero-slide')];
@@ -1090,7 +1090,7 @@ function heroAdvance(){
   heroIdx=(heroIdx+1)%heroSlides.length;
   const next=heroSlides[heroIdx];
   if(next)next.classList.add('on');
-  if(prev)setTimeout(()=>prev.classList.remove('on'),1900);
+  if(prev)setTimeout(()=>{if(heroSlides[heroIdx]!==prev)prev.classList.remove('on')},1900);
 }
 setInterval(()=>{
   const landing=document.getElementById('landing');
@@ -1098,6 +1098,17 @@ setInterval(()=>{
   heroElapsed+=1000;
   if(heroElapsed>=HERO_SLIDE_MS){heroElapsed=0;heroAdvance()}
 },1000);
+/* الضغط على صورة الوالد يبدّلها فوراً ويعيد ضبط مؤقّت الدقيقتين */
+(function(){
+  const hero=document.querySelector('#landing .hero.land');
+  if(!hero)return;
+  hero.style.cursor='pointer';
+  hero.addEventListener('click',e=>{
+    if(e.target.closest('button,a,input,select,textarea,.glass,.land-tools'))return;
+    heroElapsed=0;
+    heroAdvance();
+  });
+})();
 </script>
 <script>
 /* ===== PWA: service worker, install hint, khatma invite link ===== */
