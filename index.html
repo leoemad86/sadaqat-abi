@@ -1490,4 +1490,74 @@ if('serviceWorker' in navigator){
  }catch(e){}
 })();
 </script>
+
+<script>
+/* ===== التحديث الإجباري (APK فقط) + ما الجديد =====
+   بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
+(function(){
+ const IS_APK=false;
+ const APP_VERSION_CODE=21, APP_VERSION_NAME='3.0';
+ const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
+ const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
+ function overlay(html){
+  const o=document.createElement('div');o.id='updateOverlay';
+  o.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(4,26,19,.82);display:flex;align-items:center;justify-content:center;padding:22px;direction:rtl';
+  o.innerHTML='<div style="background:#0a3d2e;color:#f4efe3;border:1px solid #c9a227;border-radius:22px;max-width:420px;width:100%;padding:26px 24px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5);font-family:inherit">'
+   +html+'</div>';
+  document.body.appendChild(o);return o;
+ }
+ const btnStyle='display:block;width:100%;margin-top:18px;padding:14px;border:0;border-radius:14px;background:#c9a227;color:#073426;font:inherit;font-weight:700;font-size:17px;cursor:pointer';
+ const ghostStyle='display:block;width:100%;margin-top:10px;padding:12px;border:1px solid rgba(244,239,227,.4);border-radius:14px;background:transparent;color:#f4efe3;font:inherit;font-size:15px;cursor:pointer';
+ function showWhatsNew(){
+  try{
+   if(+localStorage.getItem('sadaqatWhatsNewSeen')>=APP_VERSION_CODE)return;
+  }catch(e){return}
+  const o=overlay('<h2 style="margin:0 0 6px;font-size:24px">ما الجديد 🌿</h2>'
+   +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
+   +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
+   +'<li>ختمة خاصة لكل مستخدم يرسلها لمن يريد</li>'
+   +'<li>مشاركة الختمة برابط مباشر دون رمز</li>'
+   +'<li>لوحة تحكم المنشئ لإزالة من لم يكمل</li>'
+   +'<li>إشعارات عند إكمال أجزاء الختمة</li>'
+   +'<li>قصائد عن الأب</li>'
+   +'<li>صور الوالد تتبدل كل دقيقتين وبالضغط عليها</li></ul>'
+   +'<button id="whatsNewOk" style="'+btnStyle+'">تمام</button>');
+  o.querySelector('#whatsNewOk').onclick=()=>{
+   try{localStorage.setItem('sadaqatWhatsNewSeen',String(APP_VERSION_CODE))}catch(e){}
+   o.remove();
+  };
+ }
+ function showUpdate(info,forced){
+  const msg=(info&&info.message)||'توجد نسخة أحدث من تطبيق «صدقة أبي». حدّث الآن، وختمتك وبياناتك تبقى كما هي.';
+  const url=(info&&info.downloadUrl)||DOWNLOAD_URL;
+  const o=overlay('<h2 style="margin:0 0 10px;font-size:24px">'+(forced?'تحديث مطلوب':'توجد نسخة أحدث')+'</h2>'
+   +'<p style="line-height:2;font-size:16px;margin:0">'+msg+'</p>'
+   +'<button id="updateNow" style="'+btnStyle+'">التحديث الآن</button>'
+   +(forced?'':'<button id="updateLater" style="'+ghostStyle+'">لاحقاً</button>'));
+  o.querySelector('#updateNow').onclick=()=>{window.open(url,'_blank')||(location.href=url)};
+  if(!forced)o.querySelector('#updateLater').onclick=()=>{
+   try{localStorage.setItem('sadaqatUpdateDismissed',String(info.latestVersionCode||''))}catch(e){}
+   o.remove();showWhatsNew();
+  };
+ }
+ async function checkUpdate(){
+  if(!IS_APK){showWhatsNew();return}
+  try{
+   const ctl=('AbortController' in window)?new AbortController():null;
+   const t=ctl?setTimeout(()=>ctl.abort(),6000):null;
+   const r=await fetch(UPDATE_URL+'?t='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined});
+   if(t)clearTimeout(t);
+   if(!r.ok)throw 0;
+   const info=await r.json();
+   const min=+info.minVersionCode||0, latest=+info.latestVersionCode||0;
+   if(APP_VERSION_CODE<min){showUpdate(info,true);return}
+   let dismissed=0;try{dismissed=+localStorage.getItem('sadaqatUpdateDismissed')||0}catch(e){}
+   if(latest>APP_VERSION_CODE&&dismissed<latest){showUpdate(info,false);return}
+  }catch(e){/* دون إنترنت أو فشل الجلب: يعمل التطبيق طبيعياً دون حجب */}
+  showWhatsNew();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(checkUpdate,800));
+ else setTimeout(checkUpdate,800);
+})();
+</script>
 </body></html>
