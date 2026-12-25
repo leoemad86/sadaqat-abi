@@ -1835,11 +1835,11 @@ function libShare(){
 $('libq').addEventListener('input',renderLibrary);
 </script>
 <script>
-/* ===== التحديث الإجباري (APK فقط) + ما الجديد =====
+/* ===== التحديث الإجباري (APK فقط) =====
    بيانات الختمة على Firestore والاسم ومفتاح المنشئ محلياً؛ التحديث يبدّل التطبيق فقط ولا يمسّها. */
 (function(){
  const IS_APK=false;
- const APP_VERSION_CODE=28, APP_VERSION_NAME='3.7';
+ const APP_VERSION_CODE=29, APP_VERSION_NAME='3.8';
  const UPDATE_URL='https://leoemad86.github.io/sadaqat-abi/update.json';
  const DOWNLOAD_URL='https://github.com/leoemad86/sadaqat-abi/releases/latest/download/sadaqat-abi.apk';
  function overlay(html){
@@ -1851,30 +1851,6 @@ $('libq').addEventListener('input',renderLibrary);
  }
  const btnStyle='display:block;width:100%;margin-top:18px;padding:14px;border:0;border-radius:14px;background:#c9a227;color:#073426;font:inherit;font-weight:700;font-size:17px;cursor:pointer';
  const ghostStyle='display:block;width:100%;margin-top:10px;padding:12px;border:1px solid rgba(244,239,227,.4);border-radius:14px;background:transparent;color:#f4efe3;font:inherit;font-size:15px;cursor:pointer';
- function showWhatsNew(){
-  try{
-   if(+localStorage.getItem('sadaqatWhatsNewSeen')>=APP_VERSION_CODE)return;
-  }catch(e){return}
-  const o=overlay('<h2 style="margin:0 0 6px;font-size:24px">ما الجديد 🌿</h2>'
-   +'<p style="margin:0;color:#d8cfae">النسخة الرسمية '+APP_VERSION_NAME+'</p>'
-   +'<ul style="text-align:right;line-height:2.1;font-size:16px;margin:16px 0 0;padding-right:22px">'
-   +'<li>إضافة مفاتيح الجنان والصحيفة السجادية كاملتين دون إنترنت، من قسم الأذكار</li>'
-   +'<li>الختمة الحالية وحجوزاتها تظهر مباشرة عند فتح التطبيق</li>'
-   +'<li>الدخول التلقائي للختمة من رابط المشاركة، دون طلب الرابط مرة ثانية</li>'
-   +'<li>إصلاح ظهور بيانات الختمة عند المشاركين</li>'
-   +'<li>إصلاح تشغيل قصائد الأب</li>'
-   +'<li>ختمة خاصة لكل مستخدم يرسلها لمن يريد</li>'
-   +'<li>رابط مشاركة الختمة يظهر مباشرة عند إنشائها</li>'
-   +'<li>لوحة تحكم المنشئ لإزالة من لم يكمل</li>'
-   +'<li>إشعارات عند إكمال أجزاء الختمة</li>'
-   +'<li>قصائد عن الأب</li>'
-   +'<li>صور الوالد تتبدل كل دقيقتين وبالضغط عليها</li></ul>'
-   +'<button id="whatsNewOk" style="'+btnStyle+'">تمام</button>');
-  o.querySelector('#whatsNewOk').onclick=()=>{
-   try{localStorage.setItem('sadaqatWhatsNewSeen',String(APP_VERSION_CODE))}catch(e){}
-   o.remove();
-  };
- }
  function showUpdate(info,forced){
   const msg=(info&&info.message)||'توجد نسخة أحدث من تطبيق «صدقة أبي». حدّث الآن، وختمتك وبياناتك تبقى كما هي.';
   const url=(info&&info.downloadUrl)||DOWNLOAD_URL;
@@ -1885,11 +1861,11 @@ $('libq').addEventListener('input',renderLibrary);
   o.querySelector('#updateNow').onclick=()=>{window.open(url,'_blank')||(location.href=url)};
   if(!forced)o.querySelector('#updateLater').onclick=()=>{
    try{localStorage.setItem('sadaqatUpdateDismissed',String(info.latestVersionCode||''))}catch(e){}
-   o.remove();showWhatsNew();
+   o.remove();
   };
  }
  async function checkUpdate(){
-  if(!IS_APK){showWhatsNew();return}
+  if(!IS_APK)return;
   try{
    const ctl=('AbortController' in window)?new AbortController():null;
    const t=ctl?setTimeout(()=>ctl.abort(),6000):null;
@@ -1902,7 +1878,6 @@ $('libq').addEventListener('input',renderLibrary);
    let dismissed=0;try{dismissed=+localStorage.getItem('sadaqatUpdateDismissed')||0}catch(e){}
    if(latest>APP_VERSION_CODE&&dismissed<latest){showUpdate(info,false);return}
   }catch(e){/* دون إنترنت أو فشل الجلب: يعمل التطبيق طبيعياً دون حجب */}
-  showWhatsNew();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(checkUpdate,800));
  else setTimeout(checkUpdate,800);
